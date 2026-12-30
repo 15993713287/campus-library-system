@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.library.mapper.BorrowRecordMapper">
+
+    <!-- 借阅记录分页：三表关联，并把“是否逾期”在 SQL 里算好，前端不用再判断 -->
+    <select id="selectRecordPage" resultType="com.example.library.vo.BorrowRecordVO">
+        SELECT r.id          AS id,
+               r.book_id     AS bookId,
+               b.title       AS bookTitle,
+               b.isbn        AS isbn,
+               r.reader_id   AS readerId,
+               rd.name       AS readerName,
+               rd.reader_no  AS readerNo,
+               r.borrow_date AS borrowDate,
+               r.due_date    AS dueDate,
+               r.return_date AS returnDate,
+               r.status      AS status,
+               CASE
+                   WHEN r.status = 0 AND r.due_date &lt; CURDATE() THEN '已逾期'
+                   WHEN r.status = 0 THEN '在借'
+                   ELSE '已归还'
+                   END AS stateText,
+               CASE
+                   WHEN r.status = 0 AND r.due_date &lt; CURDATE() THEN DATEDIFF(CURDATE(), r.due_date)
+                   ELSE 0
+                   END AS overdueDays
+        FROM borrow_record r
+                 INNER JOIN book b ON b.id = r.book_id
+                 INNER JOIN reader rd ON rd.id = r.reader_id
+        <where>
+            <if test="q.keyword != null and q.keyword != ''">
+                AND (b.title LIKE CONCAT('%', #{q.keyword}, '%')
+                OR b.isbn LIKE CONCAT('%', #{q.keyword}, '%')
+                OR rd.name LIKE CONCAT('%', #{q.keyword}, '%')
+                OR rd.reader_no LIKE CONCAT('%', #{q.keyword}, '%'))
+            </if>
+            <if test="q.state != null and q.state != ''">
+                <choose>
+                    <when test="q.state == 'borrowing'.toString()">
+                        AND r.status = 0 AND r.due_date &gt;= CURDATE()
+                    </when>
+                    <when test="q.state == 'overdue'.toString()">
+                        AND r.status = 0 AND r.due_date &lt; CURDATE()
+                    </when>
+                    <when test="q.state == 'returned'.toString()">
+                        AND r.status = 1
+                    </when>
+                </choose>
+            </if>
+            <if test="q.bookId != null">
+                AND r.book_id = #{q.bookId}
+            </if>
+            <if test="q.readerId != null">
+                AND r.reader_id = #{q.readerId}
+            </if>
+            <if test="q.startDate != null and q.startDate != ''">
+                AND r.borrow_date &gt;= #{q.startDate}
+            </if>
+            <if test="q.endDate != null and q.endDate != ''">
+                AND r.borrow_date &lt;= #{q.endDate}
+            </if>
+        </where>
+        ORDER BY r.status ASC, r.id DESC
+    </select>
+
+    <!-- 借阅排行 -->
+    <select id="selectHotBooks" resultType="com.example.library.vo.HotBookVO">
+        SELECT b.id          AS bookId,
+               b.title       AS title,
+               b.author      AS author,
+               COUNT(r.id)   AS borrowCount
+        FROM borrow_record r
+                 INNER JOIN book b ON b.id = r.book_id
+        GROUP BY b.id, b.title, b.author
+        ORDER BY borrowCount DESC, b.id ASC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 最近 N 天借出趋势（只查有数据的日期，缺失日期由 Service 补 0） -->
+    <select id="selectBorrowTrend" resultType="com.example.library.vo.TrendVO">
+        SELECT DATE_FORMAT(r.borrow_date, '%m-%d') AS day,
+               COUNT(r.id)                        AS num
+        FROM borrow_record r
+        WHERE r.borrow_date &gt;= DATE_SUB(CURDATE(), INTERVAL #{days} DAY)
+        GROUP BY r.borrow_date
+        ORDER BY r.borrow_date
+    </select>
+
+    <select id="countBorrowingByReader" resultType="int">
+        SELECT COUNT(*) FROM borrow_record WHERE reader_id = #{readerId} AND status = 0
+    </select>
+
+    <select id="countBorrowingByBook" resultType="int">
+        SELECT COUNT(*) FROM borrow_record WHERE book_id = #{bookId} AND status = 0
+    </select>
+
+</mapper>
