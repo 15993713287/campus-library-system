@@ -1,0 +1,34 @@
+server:
+  # 8080 在本机常被其它程序占用，这里用 8081；如被占用改成 8082 即可（前端 vite.config.js 的代理同步改）
+  port: 8081
+  servlet:
+    context-path: /api
+
+spring:
+  application:
+    name: library-backend
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://localhost:3306/library_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: root
+    # 这里改成你自己电脑上的 MySQL 密码
+    password: 123456
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: GMT+8
+
+mybatis-plus:
+  # 自定义 SQL（多表关联查询、统计）写在这里
+  mapper-locations: classpath*:/mapper/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+    # 打印执行的 SQL，答辩演示时能直观看到“库存原子扣减”那一条 update
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto
+
+logging:
+  level:
+    com.example.library: info
